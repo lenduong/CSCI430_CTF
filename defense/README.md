@@ -56,7 +56,7 @@ All rules are in one nftables table, `inet ctf6`. Every chain's default policy i
 7. **Autoblock** (`ctf6-autoblock`) follows the access log and blocks an IP for 15 min (auto-expiring) when it:
    - sends SQLi, traversal or command-injection requests
    - uses a scanner user agent (sqlmap, nikto, nmap...)
-   - sends more than 120 requests/min (the grader's busiest IP does about 1-2/min)
+   - sends more than 400 requests/min (the grader's busiest IP peaks near 115/min; IPs on the allow-list are never rate-blocked)
    - gets more than 30 404s in a minute
 
 All alerts go to `/var/log/ctf6-alerts.log`.
@@ -92,7 +92,7 @@ The allow-list is its own nft table (`inet ctf6allow`), so `harden.sh` re-applie
 This is separate from the watcher's 5-minute safety dumps, which only cover the last ~2 hours.
 
 ## Tunables (env vars before `apply`)
-`GRACE=120` watchdog seconds · `AUTOBLOCK=block|log|off` · `RATE_PER_MIN=120` · `HTTP_NEW_PER_SEC` (router 10, server 20) · `HTTP_CONN_PER_IP=30` · `BLOCK_RED_NET=1` · `WHITE_MAC=` · `MGMT_LOCKDOWN=0` (1 = also close other ports on the 172.30 management side; XDC 172.30.0.1, SSH and DHCP stay open) · `WATCH=1`
+`GRACE=120` watchdog seconds · `AUTOBLOCK=block|log|off` · `RATE_PER_MIN=400` · `HTTP_NEW_PER_SEC` (router 10, server 20) · `HTTP_CONN_PER_IP=30` · `BLOCK_RED_NET=1` · `WHITE_MAC=` · `MGMT_LOCKDOWN=0` (1 = also close other ports on the 172.30 management side; XDC 172.30.0.1, SSH and DHCP stay open) · `WATCH=1`
 
 ## Other commands
 ```bash

@@ -25,7 +25,7 @@
 #     reverted automatically if the bank app stops working.
 #   * Re-running is safe (idempotent): everything is rebuilt, not appended.
 #
-# Tunables (env vars):  GRACE=120  AUTOBLOCK=block|log|off  RATE_PER_MIN=120
+# Tunables (env vars):  GRACE=120  AUTOBLOCK=block|log|off  RATE_PER_MIN=400
 #   HTTP_NEW_PER_SEC=10 (router) / 20 (server)   HTTP_CONN_PER_IP=30
 #   BLOCK_RED_NET=1  WHITE_MAC=xx:xx:..  (router: only accept client traffic from
 #   the grader's MAC)   MGMT_LOCKDOWN=0  WATCH=1
@@ -42,7 +42,7 @@ APP_FILES=${APP_FILES:-"db.php register.php login.php manage.php logout.php inde
 DB_NAME=${DB_NAME:-bank6}
 GRACE=${GRACE:-120}
 AUTOBLOCK=${AUTOBLOCK:-block}
-RATE_PER_MIN=${RATE_PER_MIN:-120}
+RATE_PER_MIN=${RATE_PER_MIN:-400}   # grader IPs peak ~115 req/min
 HTTP_CONN_PER_IP=${HTTP_CONN_PER_IP:-30}
 BLOCK_RED_NET=${BLOCK_RED_NET:-1}
 WHITE_MAC=${WHITE_MAC:-}
@@ -467,11 +467,12 @@ install_autoblock(){
 #!/usr/bin/env bash
 # ctf6-autoblock: follow the Apache log and block attacking IPs (installed by harden.sh)
 export PATH="\$PATH:/usr/sbin:/sbin"
-LOG=$ACCESS_LOG; ALERTS=$ALERTS; MODE=$AUTOBLOCK; RATE=$RATE_PER_MIN
+LOG=$ACCESS_LOG; ALERTS=$ALERTS; MODE=$AUTOBLOCK; RATE=$RATE_PER_MIN; ALLOW=$STATE/allowlist.txt
 EOF
   cat <<'EOF'
 AWK=awk; awk -W version 2>&1 | grep -qi mawk && AWK="awk -W interactive"
-tail -n0 -F "$LOG" 2>/dev/null | $AWK -v mode="$MODE" -v rate="$RATE" -v alerts="$ALERTS" '
+tail -n0 -F "$LOG" 2>/dev/null | $AWK -v mode="$MODE" -v rate="$RATE" -v alerts="$ALERTS" -v allowf="$ALLOW" '
+BEGIN { while ((getline l < allowf) > 0) if (l !~ /^#/) listed[l] = 1 }
 function block(ip, why,   cmd) {
   if (ip !~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/) return
   if (ip ~ /^(127\.|4\.4\.4\.|172\.30\.)/) return
@@ -490,6 +491,7 @@ function strftime_safe(   d) { return "[" substr($4, 2) "]" }
   split($0, q, "\""); req = tolower(q[2]); ua = tolower(q[6])
   if (req ~ /union.*select|select.*from|%27|'"'"'|or%20|1=1|sleep\(|benchmark\(|information_schema|\.\.\/|%2e%2e|\/etc\/passwd|<script|%3cscript|load_file|outfile|cmd=|\/bin\/(ba)?sh|wget|%60|\$\(/) { block(ip, "injection: " substr(q[2], 1, 120)); next }
   if (ua ~ /sqlmap|nikto|nmap|masscan|gobuster|dirbuster|dirb|wfuzz|ffuf|hydra|zgrab|nuclei|slowhttptest|apachebench|siege/) { block(ip, "attack tool UA: " ua); next }
+  if (ip in listed) next   # known grader IP: only injection/tool hits above can block it
   if (++cnt[ip] > rate) { block(ip, "rate " cnt[ip] " req/min"); next }
   if ($9 == "404" && ++c404[ip] > 30) { block(ip, "scanning (" c404[ip] " 404s/min)") }
 }'
