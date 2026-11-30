@@ -40,7 +40,7 @@ backup(){ # [tag]
   f="$DIR/$DB-$(date +%Y%m%d-%H%M)${tag:+-$tag}.sql.gz"; tmp="$f.part"
   local err="$DIR/last-error.log"
   if mysqldump --single-transaction --add-drop-table "$DB" 2>"$err" | gzip > "$tmp" \
-     && gzip -dc < "$tmp" | grep -q 'CREATE TABLE'; then
+     && gzip -dc < "$tmp" | grep -c 'CREATE TABLE' >/dev/null; then
     mv "$tmp" "$f"; chmod 600 "$f"
     ls -1t "$DIR"/"$DB"-*.sql.gz 2>/dev/null | grep -v -- '-pre-restore' | tail -n +$((KEEP+1)) | xargs -r rm -f
     echo "$f"
@@ -71,7 +71,7 @@ case "${1:-help}" in
   restore)
     f=${2:-$(ls -1t "$DIR"/"$DB"-*.sql.gz 2>/dev/null | grep -v -- '-pre-restore' | head -1)}
     [ -n "$f" ] && [ -f "$f" ] || { [ -f "$DIR/$f" ] && f="$DIR/$f" || die "no backup found (${2:-newest})"; }
-    gzip -dc < "$f" | grep -q 'CREATE TABLE' || die "$f does not look like a valid dump"
+    gzip -dc < "$f" | grep -c 'CREATE TABLE' >/dev/null || die "$f does not look like a valid dump"
     info "live DB now: accounts / total balance = $(rows || echo 'unreadable')"
     pre=$(backup pre-restore) && info "saved current DB first: $pre" || warn "could not save the current DB first (it may be gone already)"
     mysql -e "CREATE DATABASE IF NOT EXISTS \`$DB\`" && gzip -dc < "$f" | mysql "$DB" || die "restore failed"
