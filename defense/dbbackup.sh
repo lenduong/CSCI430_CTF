@@ -38,13 +38,15 @@ rows(){ mysql -N -e "SELECT COUNT(*), COALESCE(SUM(balance),0) FROM \`$DB\`.acco
 backup(){ # [tag]
   local tag=${1:-} f tmp
   f="$DIR/$DB-$(date +%Y%m%d-%H%M)${tag:+-$tag}.sql.gz"; tmp="$f.part"
-  if mysqldump --single-transaction --routines --add-drop-table "$DB" 2>/dev/null | gzip > "$tmp" \
-     && [ "${PIPESTATUS[0]}" -eq 0 ] && zcat "$tmp" | grep -q 'CREATE TABLE'; then
+  local err="$DIR/last-error.log"
+  if mysqldump --single-transaction --add-drop-table "$DB" 2>"$err" | gzip > "$tmp" \
+     && gzip -dc < "$tmp" | grep -q 'CREATE TABLE'; then
     mv "$tmp" "$f"; chmod 600 "$f"
     ls -1t "$DIR"/"$DB"-*.sql.gz 2>/dev/null | grep -v -- '-pre-restore' | tail -n +$((KEEP+1)) | xargs -r rm -f
     echo "$f"
   else
-    rm -f "$tmp"; echo "$(date '+%F %T') DBBACKUP FAILED (mysqldump of $DB)" >> "$ALERTS"; return 1
+    rm -f "$tmp"; echo "$(date '+%F %T') DBBACKUP FAILED (mysqldump of $DB): $(head -c 300 "$err")" >> "$ALERTS"
+    { echo "mysqldump error:"; cat "$err"; } >&2; return 1
   fi
 }
 
@@ -69,10 +71,10 @@ case "${1:-help}" in
   restore)
     f=${2:-$(ls -1t "$DIR"/"$DB"-*.sql.gz 2>/dev/null | grep -v -- '-pre-restore' | head -1)}
     [ -n "$f" ] && [ -f "$f" ] || { [ -f "$DIR/$f" ] && f="$DIR/$f" || die "no backup found (${2:-newest})"; }
-    zcat "$f" | grep -q 'CREATE TABLE' || die "$f does not look like a valid dump"
+    gzip -dc < "$f" | grep -q 'CREATE TABLE' || die "$f does not look like a valid dump"
     info "live DB now: accounts / total balance = $(rows || echo 'unreadable')"
     pre=$(backup pre-restore) && info "saved current DB first: $pre" || warn "could not save the current DB first (it may be gone already)"
-    mysql -e "CREATE DATABASE IF NOT EXISTS \`$DB\`" && zcat "$f" | mysql "$DB" || die "restore failed"
+    mysql -e "CREATE DATABASE IF NOT EXISTS \`$DB\`" && gzip -dc < "$f" | mysql "$DB" || die "restore failed"
     echo "$(date '+%F %T') DB RESTORED from $f" >> "$ALERTS"
     good "restored $DB from $(basename "$f"): accounts / total balance = $(rows)"
     [ -n "${pre:-}" ] && info "undo: sudo bash $0 restore $pre" ;;
