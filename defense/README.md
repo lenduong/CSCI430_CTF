@@ -65,6 +65,32 @@ All alerts go to `/var/log/ctf6-alerts.log`.
 Red can **spoof** legit IPs in raw packets, so blocking by "who is flooding" at the router could block a real grader IP. The router therefore uses rate limits, not bans.
 A request that shows up in Apache's log needed a full TCP handshake. Red can't complete one with a spoofed address, because the replies go to whiteserver. That makes those IPs safe to block.
 
+## Add-on: grader IP allow-list (`allowlist.sh`)
+The professor's spec suggests it: "spot legitimate IPs... allow-list them and block everything else".
+1. **blueserver:** `sudo bash allowlist.sh learn`. This reads the Apache logs, including rotated ones, and keeps 1.1.x.x IPs that:
+   - send only the grader's `curl/7.74.0` user agent to the four app pages
+   - have at least 10 requests
+   - have never appeared in an attack pattern or in `/var/log/ctf6-alerts.log`
+
+   The result goes to `/root/ctf6/allowlist.txt`.
+2. **XDC:** copy the list to the router:
+   `ssh blueserver 'sudo cat /root/ctf6/allowlist.txt' | ssh bluerouter 'sudo mkdir -p /root/ctf6 && sudo tee /root/ctf6/allowlist.txt >/dev/null'`
+3. **bluerouter:** `sudo bash allowlist.sh apply` (soft mode).
+   - Listed IPs pass.
+   - An unlisted 1.1.x.x IP gets at most 2x the busiest legit IP's per-minute peak (minimum 10) new connections per minute. A new IP that the grader creates on the fly still gets served, while an attacker alias is held to a trickle.
+   - `apply strict` drops unlisted IPs outright. A new legit IP then loses points until you add it by hand.
+4. `status` shows unlisted IPs that completed a TCP handshake (spoofers can't) as promotion candidates. `promote` adds them, `add`/`del IP` edits the list by hand, and `off` removes the allow-list.
+
+The allow-list is its own nft table (`inet ctf6allow`), so `harden.sh` re-applies and rollbacks don't touch it, and the other way round.
+
+## Add-on: database backups (`dbbackup.sh`, blueserver)
+`sudo bash dbbackup.sh install` adds `/etc/cron.d/ctf6-dbbackup`. It runs `mysqldump` of `bank6` every 10 min into `/root/ctf6/dbbackup/` and keeps 24 h.
+- `list` shows the backups.
+- `restore` restores the newest one, or `restore FILE` a specific one. It always saves a `-pre-restore` copy first, so the restore can be undone.
+- `uninstall` removes the cron job.
+
+This is separate from the watcher's 5-minute safety dumps, which only cover the last ~2 hours.
+
 ## Tunables (env vars before `apply`)
 `GRACE=120` watchdog seconds · `AUTOBLOCK=block|log|off` · `RATE_PER_MIN=120` · `HTTP_NEW_PER_SEC` (router 10, server 20) · `HTTP_CONN_PER_IP=30` · `BLOCK_RED_NET=1` · `WHITE_MAC=` · `MGMT_LOCKDOWN=0` (1 = also close other ports on the 172.30 management side; XDC 172.30.0.1, SSH and DHCP stay open) · `WATCH=1`
 
