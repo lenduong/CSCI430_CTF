@@ -44,6 +44,9 @@ Claude, enough context to pick up the project without the original chat.
 | `setup/setup-bank.sh` | Deploys and tests our bank app on blueserver for Milestones 1 and 2 |
 | `setup/README.md` | How to run `setup-bank.sh` and what each endpoint returns |
 | `docs/incident-2026-11-23-link-outage.md` | Shorter, report-style version of the incident below |
+| `defense/check-attack.sh` | Read-only "am I being attacked?" report for blueserver or bluerouter |
+| `defense/harden.sh` | Defenses for both nodes (nft firewall, sysctl, Apache/PHP, self-heal watcher, autoblock) with dry run, 120 s auto-revert watchdog and rollback |
+| `defense/README.md` | How to run the defense kit and what each rule does |
 
 ## Code so far: bank app setup (`setup/setup-bank.sh`)
 
