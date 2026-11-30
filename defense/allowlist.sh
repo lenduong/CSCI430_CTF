@@ -64,6 +64,7 @@ do_learn(){
   APP_RE="$APP_RE" awk -F'"' -v ua="$LEGIT_UA" '
     BEGIN { re = ENVIRON["APP_RE"] }
     { split($1, a, " "); ip = a[1]; split($2, r, " "); path = r[2]
+      if ($2 == "-") next   # 408: connection opened, request never arrived (timeout), not misbehaviour
       if ($6 != ua || path !~ re) print ip }' "$tmp/all" > "$tmp/bad"
   grep -iE "union.*select|select.*from|%27|'|or%20|1=1|sleep\(|\.\./|%2e%2e|/etc/passwd|<script|%3cscript|cmd=" "$tmp/all" | awk '{print $1}' >> "$tmp/bad"
   [ -f "$ALERTS" ] && grep -oE '(AUTOBLOCK|MANUAL BLOCK) (\(log only\) )?[0-9.]+' "$ALERTS" | grep -oE '[0-9.]+$' >> "$tmp/bad"
